@@ -1,0 +1,275 @@
+/* Shared palette and fixed navigation. Route-specific sheets own the camera and the two entry screens. */
+:root {
+  --ink: #123c46;
+  --paper: #fcfcf4;
+  --sea: #a1e1cf;
+  --gold: #ffdc4d;
+  --muted: #486663;
+  --action: var(--ink);
+  --green: var(--sea);
+  --dark: #103641;
+  --wash: #e7f2eb;
+  --line: #bdd3c8;
+  --field-rule: #91afa6;
+  --field-focus: #0c6b73;
+  --field-gutter: clamp(18px, 4.6vw, 36px);
+  --field-left: max(var(--field-gutter), env(safe-area-inset-left));
+  --field-right: max(var(--field-gutter), env(safe-area-inset-right));
+  --field-top: calc(20px + env(safe-area-inset-top));
+  --field-nav-height: 74px;
+  scroll-padding-bottom: calc(var(--field-nav-height) + env(safe-area-inset-bottom) + 12px);
+}
+:where(button, a, input, summary):focus-visible {
+  outline: 3px solid var(--field-focus);
+  outline-offset: 3px;
+}
+button:focus-visible, a:focus-visible, input:focus-visible { outline-color: var(--field-focus); }
+#app { min-width: 0; }
+body:not(.immersive) #app { padding-bottom: calc(var(--field-nav-height) + env(safe-area-inset-bottom) + 18px); }
+
+#tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-height: calc(var(--field-nav-height) + env(safe-area-inset-bottom));
+  padding-block: 6px calc(7px + env(safe-area-inset-bottom));
+  padding-left: max(4px, env(safe-area-inset-left), calc((100% - 760px) / 2));
+  padding-right: max(4px, env(safe-area-inset-right), calc((100% - 760px) / 2));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  backdrop-filter: none;
+}
+#tabs a {
+  display: grid;
+  grid-template: 28px auto / 1fr;
+  align-content: center;
+  justify-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 52px;
+  gap: 3px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+#tabs a::before, #tabs a > svg {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: center;
+}
+#tabs a::before {
+  content: "";
+  width: 45px;
+  height: 28px;
+  border-radius: 24px;
+}
+#tabs a > svg { position: relative; width: 23px; height: 23px; }
+#tabs a > span { grid-area: 2 / 1; }
+#tabs a[aria-current="page"] { color: var(--ink); font-weight: 800; }
+#tabs a[aria-current="page"]::before { background: var(--sea); }
+#tabs a[aria-current="page"] svg { stroke-width: 2; }
+#tabs a:focus-visible { outline-offset: -2px; }
+#toast { background: var(--ink); color: var(--paper); }
+body:not(.immersive) #toast { bottom: calc(var(--field-nav-height) + env(safe-area-inset-bottom) + 10px); }
+
+/* The full-width mint headings use the same inset as the reading column. */
+#app:has(> .fc-plan, > .journal, > .ref-detail, > .help-page, .result-heading) {
+  padding-left: var(--field-left);
+  padding-right: var(--field-right);
+  padding-top: var(--field-top);
+}
+.fc-plan .fp-header,
+#app:has(> .journal) > .page-head,
+#app > .sub-head:has(+ .ref-detail, + .help-page),
+.shoot-shell:has(.result-heading) > .sub-head {
+  margin: calc(-1 * var(--field-top)) calc(-1 * var(--field-right)) 18px calc(-1 * var(--field-left));
+  padding: calc(19px + env(safe-area-inset-top)) var(--field-right) 18px var(--field-left);
+  background: var(--sea);
+  color: var(--ink);
+}
+.fc-plan .fp-header, #app:has(> .journal) > .page-head {
+  min-height: calc(114px + env(safe-area-inset-top));
+  align-items: flex-end;
+  background-image: repeating-radial-gradient(ellipse at 100% 0%, transparent 0 10px, #417c702b 10.5px 11.5px, transparent 12px 17px);
+  background-size: 84px 60px;
+  background-repeat: no-repeat;
+  background-position: right top;
+}
+.fc-plan .fp-header h1, #app:has(> .journal) > .page-head h1 {
+  font-size: clamp(1.8rem, 8.1vw, 2.65rem);
+  line-height: 1.13;
+  letter-spacing: -.055em;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+#app:has(> .journal) .page-head .text-link, .fc-plan .fp-place {
+  flex-shrink: 0;
+  min-height: 44px;
+  border: 1px solid #769e91;
+  background: var(--sea);
+  color: var(--ink);
+  border-radius: 8px;
+  padding-inline: 11px;
+  font-size: .88rem;
+  font-weight: 650;
+}
+#app > .sub-head:has(+ .ref-detail, + .help-page),
+.shoot-shell:has(.result-heading) > .sub-head { min-height: calc(70px + env(safe-area-inset-top)); padding-block: calc(10px + env(safe-area-inset-top)) 10px; }
+#app > .sub-head h1, .shoot-shell:has(.result-heading) > .sub-head h1 { font-size: 1.16rem; font-weight: 750; }
+#app > .sub-head .round, .fc-plan .round, .shoot-shell:has(.result-heading) > .sub-head .round {
+  flex: 0 0 44px;
+  background: transparent;
+  border-color: #76a294;
+}
+:is(.ref-detail, .journal, .result-list, .fc-plan, .help-page) { min-width: 0; overflow-wrap: anywhere; }
+.ref-detail .primary, .fc-plan .fp-primary {
+  min-height: 49px;
+  background: var(--gold);
+  color: var(--ink);
+  border: 1.3px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 0 2px 0 var(--ink);
+  font-size: 1rem;
+  font-weight: 750;
+}
+.ref-detail .secondary {
+  border: 1px solid var(--field-rule);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 8px;
+}
+
+/* Reference details, saved photographs and the compositions returned by a scan. */
+.ref-detail .detail-photo, .journal .reference-image, .result-list .scan-crop-preview {
+  background: var(--wash);
+  border-radius: 7px;
+}
+.ref-detail .detail-photo, .journal .reference-image img, .result-list .result-frame img {
+  object-fit: contain;
+}
+.ref-detail .detail-label { padding: 18px 0 12px; }
+.ref-detail .detail-label small, .result-list .result-copy > small {
+  color: #326e67;
+  font-size: .82rem;
+  letter-spacing: .02em;
+  font-weight: 700;
+}
+.ref-detail .detail-label h2, .result-heading h2 {
+  line-height: 1.24;
+  font-size: clamp(1.55rem, 6.2vw, 2rem);
+  font-weight: 760;
+}
+.ref-detail .detail-label p, .result-copy p, .plan-item p { line-height: 1.65; }
+.ref-detail .detail-actions { gap: 4px; }
+.ref-detail .look-picker { gap: 7px; }
+.ref-detail .look-picker button { border-radius: 20px; border-color: var(--field-rule); }
+.ref-detail .look-picker button[aria-pressed="true"] { color: var(--ink); background: var(--sea); border-color: #508579; font-weight: 720; }
+.ref-detail details > summary, .journal details > summary { color: var(--ink); font-weight: 650; }
+.ref-detail .credit a { color: var(--ink); text-underline-offset: 3px; }
+.ref-detail .delete-item, .journal .delete-item { color: #8b4034; }
+.result-list .result-copy h3 { font-size: 1.13rem; line-height: 1.4; letter-spacing: -.025em; }
+.result-list .result-copy p, .result-list .result b, .match-list .candidate-match { color: #285d5d; }
+.result-list .result-frame { background: var(--wash); }
+.match-list .candidate-match img, .plan-reference img { object-fit: contain; background: var(--wash); }
+.result-frame .scan-source-map span { outline-color: var(--ink); }
+.result-heading { padding-top: 0; }
+.help-page h2 { color: var(--ink); }
+
+/* The album shares its large title and soft tabs with the field planner. */
+#app:has(> .journal) > .filter-row {
+  overflow: visible;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 20px;
+  border: 0;
+}
+#app:has(> .journal) > .filter-row button {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--field-rule);
+  border-radius: 24px;
+  color: var(--ink);
+  font-weight: 600;
+}
+#app:has(> .journal) > .filter-row button[aria-pressed="true"] {
+  background: var(--sea);
+  border-color: #649c8e;
+  font-weight: 750;
+}
+#app:has(> .journal) > .filter-row button::after { display: none; }
+.journal .reference-meta { gap: 2px; }
+.journal .reference-meta h3 { color: var(--ink); font-size: 1.05rem; font-weight: 730; }
+.journal .empty-state { padding: clamp(38px, 8svh, 78px) 16px; }
+.journal .empty-state > svg { box-sizing: content-box; padding: 12px; border-radius: 50%; background: var(--wash); color: var(--ink); }
+.journal .empty-state p { max-width: 25em; margin-inline: auto; line-height: 1.6; }
+.journal .plan-item > svg { box-sizing: content-box; border-radius: 50%; padding: 6px; color: var(--ink); background: var(--gold); }
+.journal .plan-when { font-weight: 650; color: #326e67; }
+.journal .plan-item h3 { font-size: 1.14rem; }
+
+/* Location, available light and saved windows. */
+.fc-plan { --fp-ink: var(--ink); --fp-muted: var(--muted); --fp-line: var(--line); }
+.fc-plan .fp-scope {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--field-rule);
+  padding: 3px;
+  border-radius: 10px;
+  gap: 3px;
+  margin-top: 6px;
+}
+.fc-plan .fp-scope button { border: 0; border-radius: 7px; }
+.fc-plan .fp-scope button[aria-pressed="true"] { background: var(--sea); color: var(--ink); font-weight: 750; }
+.fc-plan .fp-card { padding-block: 18px 23px; }
+.fc-plan .fp-card h2 { font-weight: 750; }
+.fc-plan .fp-time { font-size: clamp(2rem, 8.8vw, 3.15rem); font-weight: 730; }
+.fc-plan .fp-meta { color: #326e67; font-weight: 650; }
+.fc-plan .fp-reason { line-height: 1.65; }
+.fc-plan .fp-primary:disabled { background: var(--wash); border-color: var(--line); box-shadow: none; color: #435f5d; opacity: 1; }
+.fc-plan .fp-datebar { gap: 2px; }
+.fc-plan .fp-datebar button { min-height: 48px; border: 1px solid transparent; border-radius: 7px; }
+.fc-plan .fp-datebar button[aria-pressed="true"] { background: var(--sea); border-color: #73a596; }
+.fc-plan .fp-datebar button[aria-pressed="true"] small { color: #285650; }
+.fc-plan .fp-window { min-height: 57px; padding: 7px 8px; gap: 10px; }
+.fc-plan .fp-window[aria-pressed="true"] { background: var(--wash); border-radius: 6px; }
+.fc-plan .fp-window-info { min-width: 0; }
+.fc-plan .fp-light-icon { flex: 0 0 34px; height: 34px; border-radius: 50%; color: var(--ink); background: var(--wash); }
+.fc-plan .fp-light-icon.gold { background: #ffedaa; }
+.fc-plan .fp-light-icon.blue { background: #d4e7ec; }
+.fc-plan .fp-circle { flex: 0 0 22px; }
+.fc-plan .fp-on .fp-circle { border-radius: 50%; height: 22px; background: var(--sea); }
+.fc-plan .fp-on .fp-circle svg { color: var(--ink); }
+.fc-plan .fp-sheet { max-height: 82dvh; padding-inline: var(--field-left) var(--field-right); border: 1px solid var(--field-rule); border-bottom: 0; }
+.fc-plan .fp-overlay { background: #10364173; }
+.fc-plan .fp-form { background: var(--paper); border-color: var(--field-rule); }
+.fc-plan .fp-form input { color: var(--ink); }
+.fc-plan .fp-form:focus-within { outline: 2px solid var(--field-focus); outline-offset: 2px; }
+.fc-plan .fp-form input:focus-visible { outline: none; }
+.fc-plan .fp-locate, .fc-plan .fp-sheet-header button { font-weight: 650; }
+.fc-plan .fp-live:empty { margin: 0; }
+
+@media (max-width: 360px) {
+  .fc-plan .fp-header:has(.round) h1 { font-size: 1.35rem; }
+  .fc-plan .fp-header:has(.round) .fp-place { max-width: 44%; }
+  #tabs a { font-size: .8125rem; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  :root { --field-nav-height: 57px; }
+  #tabs { padding-block: 2px calc(2px + env(safe-area-inset-bottom)); }
+  #tabs a { grid-template: 1fr / auto auto; justify-content: center; align-items: center; min-height: 48px; column-gap: 5px; }
+  #tabs a > span { grid-area: 1 / 2; }
+  #tabs a::before { width: 33px; height: 26px; }
+  .fc-plan .fp-header, #app:has(> .journal) > .page-head { min-height: calc(76px + env(safe-area-inset-top)); }
+  .fc-plan .fp-sheet { max-height: 92dvh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tabs a::before, .fc-plan .fp-datebar button, .ref-detail .look-picker button {
+    transition: background-color 120ms ease-out, border-color 120ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tabs a, #tabs a::before, .fc-plan button, .ref-detail button { transition: none; }
+}
+

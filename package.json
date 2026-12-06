@@ -1,0 +1,11 @@
+{
+  "name": "framecue",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/serve.mjs",
+    "build": "node server/build.mjs",
+    "test": "node server/build.mjs && node --test tests/*.test.mjs"
+  }
+}

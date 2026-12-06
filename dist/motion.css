@@ -1,0 +1,33 @@
+/* The image stays stationary while framing; transitions are confined to UI. */
+@media (prefers-reduced-motion: no-preference) {
+  #app[data-enter] > :is(.page-head,.ref-detail,.fc-plan,.journal,.gallery-grid,.help-page) {
+    animation: framecue-appear 140ms ease-out both;
+  }
+  #app[data-enter="forward"] > .ref-detail {
+    animation: framecue-detail 180ms cubic-bezier(.2,.7,.3,1) both;
+  }
+  .fp-sheet {
+    animation: framecue-sheet 180ms cubic-bezier(.2,.7,.3,1) both;
+  }
+  :where(.primary,.secondary,.shutter,.round,.reference-card,.result,.fp-primary,.fp-window,#tabs a) {
+    transition: transform 100ms ease-out, opacity 100ms linear;
+  }
+  :where(.primary,.secondary,.round,.fp-primary):enabled:active,
+  #tabs a:active {
+    transform: scale(.98);
+  }
+  :where(.reference-card,.result,.fp-window):enabled:active {opacity:.82}
+  .shutter:enabled:active {transform:scale(.93)}
+}
+@keyframes framecue-appear {from {opacity:.76} to {opacity:1}}
+@keyframes framecue-detail {from {opacity:.78;transform:translateY(5px)} to {opacity:1;transform:none}}
+@keyframes framecue-sheet {from {opacity:.85;transform:translateY(12px)} to {opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce) {
+  #app[data-enter] > *, .fp-sheet, #toast, .shutter {animation:none;transition:none}
+  :where(.primary,.secondary,.round,.fp-primary,.shutter):enabled:active {opacity:.78}
+}
+/* Route headings receive focus for reading and keyboard navigation. */
+html:not([data-input-mode="keyboard"]) #app :is(h1,h2)[tabindex="-1"]:focus {outline:none}
+html[data-input-mode="keyboard"] #app :is(h1,h2)[tabindex="-1"]:focus-visible {
+  outline:2px solid currentColor;outline-offset:3px;border-radius:3px;
+}

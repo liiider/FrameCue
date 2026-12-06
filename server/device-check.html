@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FrameCue 真机自检</title>
+<style>
+*{box-sizing:border-box}body{max-width:34rem;margin:auto;padding:calc(25px + env(safe-area-inset-top)) 20px 40px;background:#f7f8f2;color:#213226;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}h1{font-size:1.75rem;line-height:1.2}p{color:#4c5b51}button,label{display:block;width:100%;text-align:center;min-height:48px;padding:11px 14px;font:inherit;font-weight:600;border:1px solid #cdd7c6;border-radius:12px;background:white;color:inherit;margin:10px 0}button{background:#d9f777}button:disabled{opacity:.6}label{position:relative;overflow:hidden}label input{position:absolute;inset:0;opacity:0;width:100%;height:100%}a{color:#355d35}dl{margin:16px 0}dl div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #dbe1d5;padding:8px 0}dd{margin:0}iframe{position:fixed;left:0;top:0;visibility:hidden;width:100%;height:100%;border:0;pointer-events:none}
+</style></head><body><main><h1>FrameCue 真机自检</h1>
+<p>用内置样片检查取景、调色和本机保存。电脑只接收检查结果与屏幕尺寸，照片留在手机。</p>
+<button id="run" type="button">开始自检</button>
+<label>用手机拍一张再测<input id="capture" type="file" accept="image/*" capture="environment"></label>
+<p id="status" role="status" aria-live="polite"></p><dl id="results"></dl><a href="/">打开 FrameCue</a></main>
+<script type="module">
+import { decode, cover, analyze } from '/imaging.js';
+import { looks, renderLook } from '/photo-look.js';
+import { getItem, saveItem, removeItem, newId } from '/store.js';
+const names={home:'首页与手机宽度',reference:'参考图跟拍入口',scan:'现场图构图分析',tone:'黑白 JPEG 生成',storage:'作品写入和读回',secure:'安全连接',camera:'网页实时相机接口',share:'系统文件分享接口'};
+const byId=id=>document.getElementById(id);
+async function waitFor(test,timeout=6500){
+  const start=Date.now();
+  while(Date.now()-start<timeout){const result=test();if(result)return result;await new Promise(r=>setTimeout(r,80));}
+  throw Error('timeout');
+}
+async function testApp(checks){
+  const frame=document.createElement('iframe');frame.title='应用自检';frame.src='/';document.body.append(frame);
+  try {
+    const doc=()=>frame.contentDocument;
+    await waitFor(()=>doc()?.querySelector('.hero-photo')?.naturalWidth>0);
+    checks.home=doc().documentElement.scrollWidth<=frame.clientWidth+1;
+    doc().querySelector('#tabs a[href="#refs"]').click();
+    const tile=await waitFor(()=>doc()?.querySelector('[data-go^="detail/"]'));tile.click();
+    const follow=await waitFor(()=>doc()?.querySelector('[data-go^="follow/"]'));follow.click();
+    checks.reference=Boolean(await waitFor(()=>doc()?.querySelector('.ref-caption')));
+  } finally {frame.remove();}
+}
+async function testPhoto(checks,file){
+  const image=await decode(file||'/media/pier.jpg');
+  const frame=cover(image,image.naturalWidth/image.naturalHeight,960);
+  checks.scan=Boolean(analyze(frame));
+  const blob=await renderLook(frame,looks.find(x=>x.id==='mono'),960);
+  const decoded=await decode(blob);
+  const sample=document.createElement('canvas');sample.width=24;sample.height=16;
+  const ctx=sample.getContext('2d');ctx.drawImage(decoded,0,0,24,16);
+  const pixels=ctx.getImageData(0,0,24,16).data;let chroma=0;
+  for(let i=0;i<pixels.length;i+=4)chroma+=Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2]);
+  checks.tone=blob.type==='image/jpeg'&&decoded.naturalWidth>0&&chroma/(24*16)<4;
+  if(typeof File==='function'){const probe=new File([blob],'framecue-check.jpg',{type:'image/jpeg'});checks.share=typeof navigator.share==='function'&&Boolean(navigator.canShare?.({files:[probe]}));}
+  const id='device-check-'+newId();
+  try {
+    await saveItem({id,kind:'photo',title:'真机自检',created:Date.now(),image:blob,thumb:blob,width:decoded.naturalWidth,height:decoded.naturalHeight});
+    const item=await getItem(id);checks.storage=item?.image?.size===blob.size;
+  } finally {await removeItem(id);}
+}
+async function run(file){
+  const start=byId('run'),pick=byId('capture'),status=byId('status');
+  if(start.disabled)return;start.disabled=true;pick.disabled=true;byId('results').replaceChildren();status.textContent='正在手机上检查…';
+  try {
+    const checks=Object.fromEntries(Object.keys(names).map(k=>[k,false]));
+    checks.secure=window.isSecureContext;checks.camera=typeof navigator.mediaDevices?.getUserMedia==='function';
+    await Promise.allSettled([testApp(checks),testPhoto(checks,file)]);
+    for(const [k,label] of Object.entries(names)){
+      const row=document.createElement('div'),term=document.createElement('dt'),value=document.createElement('dd');
+      term.textContent=label;value.textContent=checks[k]?'通过':file&&k==='scan'?'未找到明显轮廓':['secure','camera','share'].includes(k)?'当前不可用':'未通过';row.append(term,value);byId('results').append(row);
+    }
+    const r=await fetch('/device-check',{method:'POST',headers:{'content-type':'application/json','x-framecue-session':'SESSION_KEY'},
+      body:JSON.stringify({iPhone:/iPhone/i.test(navigator.userAgent),source:file?'picker':'sample',viewport:[innerWidth,innerHeight],checks})});
+    status.textContent=r.ok?'结果已传回电脑。':'结果已显示，暂未传回电脑。';
+  } catch {status.textContent='暂未传回电脑，请查看下方结果或重试。';}
+  finally {start.disabled=false;pick.disabled=false;pick.value='';}
+}
+byId('run').addEventListener('click',()=>run());byId('capture').addEventListener('change',e=>{if(e.target.files[0])run(e.target.files[0]);});
+</script></body></html>

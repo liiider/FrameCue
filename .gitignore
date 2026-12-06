@@ -1,0 +1,14 @@
+.openai/
+.env
+.env.*
+*.log
+*.tmp
+*.pem
+*.key
+/device-check-result.json
+/usb-safari-result.json
+/release/
+/dist/server/
+node_modules/
+__pycache__/
+*.pyc
