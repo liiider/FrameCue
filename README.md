@@ -1,19 +1,33 @@
 # 取个景 FrameCue
 
-到了现场，可以环拍周围，看看哪些角度值得拍。手里已有照片，也可以直接在照片上试构图。想复现喜欢的画面，从参考图库选择一张，边对照边拍。
+FrameCue 是一款手机摄影构图助手。站在街口不知道往哪拍时，可以用手机环拍一圈，从几个候选画面里挑一个角度。手里已经有照片时，也可以在原片上比较裁切效果，选好再保存。它以网页应用（PWA）运行，iPhone 用 Safari 即可打开。
 
 ![FrameCue 的取景首页、参考图库和跟拍界面](docs/preview.png)
 
-## 打开应用
+## 在本地运行
 
-**电脑** 安装 Node.js 后，双击 `Open-FrameCue.cmd` 打开本地首页。项目已在 Node.js 24 上验证，应用运行无需安装 npm 依赖。也可在根目录运行以下命令，再访问 [本地首页](http://localhost:5173/)。
+先安装 Node.js。项目已用 Node.js 24 验证，运行应用无需安装 npm 依赖，也无需配置 API 密钥。
 
-```powershell
-npm.cmd run build
-npm.cmd start
+```sh
+git clone https://github.com/liiider/FrameCue.git
+cd FrameCue
+npm run build
+npm start
 ```
 
-**iPhone** 与电脑接入同一 Wi-Fi。在电脑双击 `Check-FrameCue-iPhone.cmd`，保持窗口打开，用 Safari 访问窗口给出的地址，再点「打开 FrameCue」。局域网 HTTP 支持系统相机、相册和短片导入。可信 HTTPS 还支持网页内实时取景、定位和离线缓存。可在 Safari 分享菜单选择「添加到主屏幕」，离线准备状态在「作品 → 使用说明」中查看。
+电脑浏览器打开 [http://localhost:5173/](http://localhost:5173/)。Windows 用户也可以下载并解压仓库，在项目目录双击 `Open-FrameCue.cmd`，脚本会启动服务并打开首页。
+
+### 第一次试用
+
+1. 在「取景」点「从相册选」，挑一张街景、走廊或建筑照片。这条路径也适合在电脑上体验。
+2. 在「选一个构图」里比较候选画面，点选喜欢的一张，拖动或缩放调整取景范围。
+3. 点「采用这个取景」查看成片，再点「存入作品」。打开「作品」即可找到刚才的照片，也可以导出 JPEG。
+
+### 在 iPhone 上打开
+
+让 iPhone 和电脑接入同一 Wi-Fi。Windows 上可双击 `Check-FrameCue-iPhone.cmd`，保持窗口打开，在 Safari 输入窗口打印的完整地址，点「打开 FrameCue」。macOS 或 Linux 上运行 `npm start` 后，在手机输入终端打印的电脑局域网地址。
+
+局域网 HTTP 可以使用系统相机、相册和短片导入。网页内实时取景、浏览器定位和离线缓存需要手机信任的 HTTPS 地址。用 Safari 打开后，可从分享菜单选择「添加到主屏幕」，在「作品 → 使用说明」查看离线准备状态。
 
 ## 功能与操作
 
@@ -33,8 +47,17 @@ npm.cmd start
 
 内置图库有 6 张参考照片，每张都附有作者、来源和许可。地点搜索及天气由 `server/weather.mjs` 转发至 Open-Meteo。天气请求使用拍摄地，照片不会随请求发送。晨昏时段根据经纬度推算，山体和建筑可能遮挡现场光线。
 
-## 构建与验证
+## 开发与验证
 
-`npm run build` 生成 Worker ES 模块 `dist/server/index.js`和离线缓存清单 `dist/sw.js`。如已配置 Sites，还会复制本机的部署配置。生产环境需将 Worker 部署到同一 HTTPS 源并提供根路径及 `/api/` 路由。静态页面和 Node 服务共用业务模块。已有可信本地证书时，可设置 `FRAMECUE_TLS_KEY` 和 `FRAMECUE_TLS_CERT`，再运行 `npm start`。
+| 要做什么 | 操作 |
+| --- | --- |
+| 修改界面或取景逻辑 | 前端代码在 `dist/`，取景交互在 `dist/camera.js`，画面分析在 `dist/imaging.js`，参考图及其授权记录在 `dist/references.js` |
+| 运行回归测试 | `npm test` 会重新构建并验证取景、时段、天气、调色和发布包 |
+| 检查浏览器流程 | 安装 Playwright 及对应浏览器后，运行 `node tests/browser-flows.mjs webkit` 或 `node tests/browser-flows.mjs chromium` |
+| 检查 iPhone Safari | Windows 上用 USB 连接手机后运行 `Check-FrameCue-USB.cmd`。此脚本需要 Python 3.12，首次运行会从 PyPI 安装调试依赖。系统相机、分享面板和主屏幕安装需在手机上确认 |
 
-`npm test` 会重新构建并运行相机、时间计算、天气、调色和发布包回归。浏览器集成检查位于 `tests/browser-flows.mjs`，需要 Playwright 和相应浏览器。iPhone 验证可在电脑运行 `Check-FrameCue-USB.cmd`。系统相机弹窗、iOS 分享面板及主屏幕安装还需在对应访问方式下实际确认。
+### 部署
+
+`npm start` 以 Node 服务提供网页和同源天气接口 `/api/`。可以在服务前配置 HTTPS 反向代理，也可以通过 `FRAMECUE_TLS_KEY` 和 `FRAMECUE_TLS_CERT` 指定受信任的证书及私钥来启用 HTTPS。
+
+也可运行 `npm run build`，将生成的 `dist/server/index.js` 部署为兼容的 Worker ES 模块，让它在同一域名处理首页、静态资源和 `/api/`。构建同时更新用于离线缓存的 `dist/sw.js`。
