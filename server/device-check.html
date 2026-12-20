@@ -10,9 +10,21 @@
 <p id="status" role="status" aria-live="polite"></p><dl id="results"></dl><a href="/">打开 FrameCue</a></main>
 <script type="module">
 import { decode, cover, analyze } from '/imaging.js';
+import {searchScenes} from '/scene-search.js';
+import {references} from '/references.js';
 import { looks, renderLook } from '/photo-look.js';
 import { getItem, saveItem, removeItem, newId } from '/store.js';
-const names={home:'首页与手机宽度',reference:'参考图跟拍入口',scan:'现场图构图分析',tone:'黑白 JPEG 生成',storage:'作品写入和读回',secure:'安全连接',camera:'网页实时相机接口',share:'系统文件分享接口'};
+const names={home:'首页与手机宽度',reference:'参考图跟拍入口',matching:'本机参考匹配',scan:'现场图构图分析',tone:'黑白 JPEG 生成',storage:'作品写入和读回',secure:'安全连接',camera:'网页实时相机接口',share:'系统文件分享接口'};
+async function testMatching(checks){
+  const pier=references.find(r=>r.id==='sunset-pier');
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),25000);
+  try{
+    await searchScenes([pier],controller.signal,(_,hits)=>{
+      checks.matching=hits[0]?.ref.id===pier.id;
+    },{includePersonal:false});
+  }finally{clearTimeout(timer);}
+}
 const byId=id=>document.getElementById(id);
 async function waitFor(test,timeout=6500){
   const start=Date.now();
@@ -55,7 +67,7 @@ async function run(file){
   try {
     const checks=Object.fromEntries(Object.keys(names).map(k=>[k,false]));
     checks.secure=window.isSecureContext;checks.camera=typeof navigator.mediaDevices?.getUserMedia==='function';
-    await Promise.allSettled([testApp(checks),testPhoto(checks,file)]);
+    await Promise.allSettled([testApp(checks),testPhoto(checks,file),testMatching(checks)]);
     for(const [k,label] of Object.entries(names)){
       const row=document.createElement('div'),term=document.createElement('dt'),value=document.createElement('dd');
       term.textContent=label;value.textContent=checks[k]?'通过':file&&k==='scan'?'未找到明显轮廓':['secure','camera','share'].includes(k)?'当前不可用':'未通过';row.append(term,value);byId('results').append(row);

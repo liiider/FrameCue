@@ -2,7 +2,7 @@ import {icon,escapeText as esc,notify} from './ui.js';
 import {analyze,similar,frameRect,cover,decode,jpeg,positionForCrop,cropTitle,encodeScanPhoto} from './imaging.js';
 import {sampleClip} from './video.js';
 import {saveItem,newId} from './store.js';
-import {matchLayout} from './layout-match.js';
+import {matchSlot,fillMatches} from './scene-results.js';
 import {looks,lookFilterMatrix,renderLook} from './photo-look.js';
 import {exportJPEG,jpegActionLabel} from './export-photo.js';
 
@@ -24,15 +24,16 @@ function guideLines(reference){
   return '<svg class="guide-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="'+path+'"/></svg>';
 }
 
-export function mountCamera(root,{reference,onBack,onPick,onAlbum,registerBack,onReview,landing,onStart,fieldAdvice,initialResults=[],onResults,onExplore}){
+export function mountCamera(root,{reference,onBack,onPick,onAlbum,registerBack=null,onReview,landing,onStart,fieldAdvice,initialResults=[],onResults,onExplore}){
   const follow=!!reference, ratio=follow?(reference.ratio||.8):4/3;
   const secureCamera=window.isSecureContext&&!!navigator.mediaDevices?.getUserMedia;
   let active=true,phase='idle',stream=null,work=null,interval=0,readyTimer=0,permissionTimer=0;
   let alpha=.34,grid=true,photo=null,position=normalPosition(),drag=null,draft=null,previewURL=null;
   let candidates=initialResults.slice(0,6),order=Math.max(0,...candidates.map(c=>c.order)),decodedFrames=0;
   let resultsChanged=false, film=looks[0], styledShot=null,usingScanPhoto=false;
-  let fallback=false,renderId=0,saved=false,photoSource='';
+  let fallback=false,saved=false,photoSource='';
   const matches=new Map();
+  let releaseMatches;
   const nativeAccept=follow?'image/*':'video/*';
   const pickerAccept=follow?'image/*':'image/*,video/*';
   root.innerHTML='<section class="shoot-shell"><header class="sub-head"><button class="round" data-c="back" aria-label="返回">'+icon('back')+'</button><h1>'+(follow?'参考跟拍':'扫描取景')+'</h1><span></span></header><div class="shoot-body"></div><input class="hidden" type="file" id="native-cam" accept="'+nativeAccept+'" capture="environment"><input class="hidden" type="file" id="image-pick" accept="'+pickerAccept+'" '+(follow?'':'multiple')+'></section>';
@@ -55,7 +56,10 @@ export function mountCamera(root,{reference,onBack,onPick,onAlbum,registerBack,o
     if(previewURL)URL.revokeObjectURL(previewURL);
     previewURL=null;draft=null;styledShot=null;saved=false;
   }
-  function setContent(html){renderId++;drag=null;body.innerHTML=html;}
+  function setContent(html){
+    releaseMatches?.();releaseMatches=null;
+    drag=null;body.innerHTML=html;
+  }
 
   function drawPhoto(){
     const surface=body.querySelector('canvas.still');
@@ -204,26 +208,12 @@ export function mountCamera(root,{reference,onBack,onPick,onAlbum,registerBack,o
     stopStream();phase='results';photo=null;matches.clear();
     candidates.sort((a,b)=>b.score-a.score);
     if(resultsChanged){onResults?.([...candidates]);resultsChanged=false;}
-    setContent('<header class="result-heading"><h2 tabindex="-1">选一个构图</h2></header><div class="result-list">'+candidates.map(resultCard).join('')+
-      '</div><details class="related" hidden><summary>看相近的参考图</summary><div class="match-list"></div></details><button class="text-link add-frames" data-c="pick">'+icon('plus',17)+'补充现场素材</button>');
+    const rows=candidates.map(c=>'<section class="scan-choice">'+resultCard(c)+(onExplore?matchSlot():'')+'</section>');
+    const heading=candidates.length>1?'选一个构图':'建议构图';
+    setContent('<header class="result-heading"><h2 tabindex="-1">'+heading+'</h2></header><div class="result-list">'+rows.join('')+
+      '</div><button class="text-link add-frames" data-c="pick">'+icon('plus',17)+'补充现场素材</button>');
     body.querySelector('.result-heading h2')?.focus({preventScroll:true});
-    if(!onExplore)return;
-    const view=renderId;
-    Promise.all(candidates.map(c=>matchLayout(c).catch(()=>null))).then(refs=>{
-      if(!active||view!==renderId)return;
-      const related=body.querySelector('.related');
-      const byReference=new Map();
-      refs.forEach((ref,i)=>{
-        if(!ref)return;
-        const views=byReference.get(ref.id)||[];
-        views.push(candidates[i].order);byReference.set(ref.id,views);
-        matches.set(ref.id,ref);
-      });
-      if(!matches.size)return;
-      related.querySelector('.match-list').innerHTML=Array.from(matches,([id,ref])=>
-        '<button class="candidate-match" data-match="'+esc(id)+'"><img src="'+esc(ref.src)+'" alt=""><span>'+esc(ref.title)+'<small>对应视角 '+byReference.get(id).join('、')+'</small></span>'+icon('chevron',15)+'</button>').join('');
-      related.hidden=false;
-    });
+    if(onExplore)releaseMatches=fillMatches(body,[...candidates],matches);
   }
   function takeSample(source,importedPhoto=false){
     const w=source.videoWidth||source.naturalWidth||source.width,h=source.videoHeight||source.naturalHeight||source.height;
@@ -243,7 +233,7 @@ export function mountCamera(root,{reference,onBack,onPick,onAlbum,registerBack,o
     const overview=cover(frame,frame.width/frame.height,480).toDataURL('image/jpeg',.72);
     const [x,y,width,height]=found.rect;
     const cropBox=[x/frame.width,y/frame.height,width/frame.width,height/frame.height];
-    const candidate={...found,motifTitle:found.title,title:cropTitle(cropBox,found.ratio),src:crop.toDataURL('image/jpeg',.86),overview,cropBox,id:ordinal,order:ordinal};
+    const candidate={...found,motifTitle:found.title,title:cropTitle(cropBox,found.ratio),src:crop.toDataURL('image/jpeg',.86),overview,cropBox,id:ordinal,order:ordinal,sourceImage:null};
     resultsChanged=true;
     if(overlap>=0)candidates[overlap]=candidate;
     else candidates.push(candidate);
@@ -350,7 +340,8 @@ export function mountCamera(root,{reference,onBack,onPick,onAlbum,registerBack,o
       if(!owns(job))return;
       photo=image;
       position=positionForCrop(image.naturalWidth,image.naturalHeight,ratio,reference.cropBox);
-      alpha=0;grid=false;usingScanPhoto=true;phase='align';cameraView();
+      alpha=reference.cropBox?0:.34;grid=!reference.cropBox;
+      usingScanPhoto=true;phase='align';cameraView();
     }catch{
       if(owns(job)){phase='idle';cameraView('这张原片暂时无法打开，可以重新取景或从相册选取。');}
     }finally{if(owns(job))cancelWork();}
@@ -414,7 +405,7 @@ export function mountCamera(root,{reference,onBack,onPick,onAlbum,registerBack,o
       previewURL=URL.createObjectURL(styledShot||blob);
       renderReview();
       requestReviewBack=onReview?.({leave:leaveReview,enter:renderReview});
-    }catch(e){if(owns(job)){phase=photo?'align':'idle';cameraView('照片生成失败，请重新取景。');}}
+    }catch{if(owns(job)){phase=photo?'align':'idle';cameraView('照片生成失败，请重新取景。');}}
     finally{if(owns(job))cancelWork();}
   }
   async function save(button){
@@ -453,13 +444,19 @@ export function mountCamera(root,{reference,onBack,onPick,onAlbum,registerBack,o
       return;
     }
     if(b.dataset.choice){const c=candidates.find(v=>String(v.id)===b.dataset.choice);if(c)onPick(c);return;}
-    if(b.dataset.match){const r=matches.get(b.dataset.match);if(r)onExplore?.(r);return;}
+    if(b.dataset.match){
+      const r=matches.get(b.dataset.match);
+      const choice=b.closest('.scan-choice')?.querySelector('[data-choice]')?.dataset.choice;
+      if(r)onExplore?.(r,choice);
+      return;
+    }
     switch(b.dataset.c){
       case 'back':back();break;
       case 'open':openCamera();break;
       case 'native':beginPicker(native);break;
       case 'pick':beginPicker(picker);break;
       case 'cancel-import':cancelImport();break;
+      case 'retry-matches':showResults();break;
       case 'scan':scan();break;
       case 'finish':finish();break;
       case 'grid':grid=!grid;body.querySelector('.guides').hidden=!grid;b.setAttribute('aria-pressed',String(grid));break;
@@ -504,7 +501,7 @@ export function mountCamera(root,{reference,onBack,onPick,onAlbum,registerBack,o
   else if(!follow&&candidates.length)showResults();
   else cameraView();
   return ()=>{
-    active=false;cancelWork();stopStream();clearReview();photo=null;
+    active=false;releaseMatches?.();cancelWork();stopStream();clearReview();photo=null;
     document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pause);
     root.removeEventListener('click',click);body.removeEventListener('input',slider);body.removeEventListener('keydown',keyboard);
     for(const event of pointerEvents)body.removeEventListener(event,pointer);

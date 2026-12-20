@@ -1,11 +1,38 @@
 {
   "name": "framecue",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "prestart": "node server/build.mjs",
     "start": "node server/serve.mjs",
     "build": "node server/build.mjs",
-    "test": "node server/build.mjs && node --test tests/*.test.mjs"
+    "test": "node server/build.mjs && node --test tests/*.test.mjs",
+    "coverage": "node server/build.mjs && node --test --experimental-test-coverage tests/*.test.mjs",
+    "lint": "biome lint dist server tests tools --error-on-warnings",
+    "typecheck": "tsc -p jsconfig.json",
+    "build:kernel": "node tools/compile-kernel.mjs",
+    "index:gallery": "node tools/index-gallery.mjs",
+    "review:gallery": "node tools/gallery-review.mjs",
+    "publish:gallery": "node tools/catalog-publish.mjs",
+    "check:gallery": "node tools/check-gallery.mjs",
+    "check:samples": "node tools/check-samples.mjs",
+    "test:retrieval": "node tests/retrieval.mjs",
+    "test:browsers": "node tests/browser-flows.mjs chromium && node tests/browser-flows.mjs webkit",
+    "test:pwa": "node tests/pwa.mjs chromium && node tests/pwa.mjs webkit",
+    "test:gallery": "node tests/gallery-flows.mjs chromium && node tests/gallery-flows.mjs webkit",
+    "test:hybrid": "node tests/gallery-flows.mjs chromium --benchmark --daily && node tests/gallery-flows.mjs webkit --benchmark --daily",
+    "test:field": "node tests/pwa.mjs chromium --benchmark --regression --field --acceptance && node tests/pwa.mjs webkit --benchmark --regression --field --acceptance",
+    "package:pwa": "node server/build.mjs --package",
+    "verify:code": "npm run coverage && npm run lint && npm run typecheck && node tools/compile-kernel.mjs --check && npm run test:browsers",
+    "verify": "npm run verify:code && npm run check:gallery && npm run test:retrieval && npm run test:pwa && npm run test:gallery"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.3.8",
+    "@tensorflow/tfjs": "4.22.0",
+    "jpeg-js": "0.4.4",
+    "playwright": "1.56.1",
+    "typescript": "5.9.3",
+    "wabt": "1.0.37"
   }
 }

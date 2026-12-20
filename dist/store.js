@@ -50,7 +50,7 @@ export async function saveItem(item){
  // Keep byte conversion outside the transaction so an asynchronous read cannot
  // allow WebKit to auto-commit before the image and its metadata are written.
  const [image,thumb]=await Promise.all([pack(item.image),item.thumb?pack(item.thumb):null]);
- const {image:unused,...metadata}=item;
+ const {image:_image,...metadata}=item;
  const db=await database();
  return new Promise((resolve,reject)=>{
    const tx=db.transaction(['items','media'],'readwrite');
@@ -75,6 +75,16 @@ export async function getItem(id){
  });
 }
 export const hasItem=id=>perform('items','readonly',s=>s.getKey(id)).then(Boolean);
+// Update metadata in one transaction. A deletion in another tab must never
+// be undone by a slow image analysis finishing after the reference is gone.
+export function saveRefFeatures(id,features){
+  return perform('items','readwrite',store=>{
+    const current=store.get(id);
+    current.onsuccess=()=>{
+      if(current.result?.kind==='ref')store.put({...current.result,features});
+    };
+  });
+}
 export async function removeItem(id){
  const db=await database();
  return new Promise((resolve,reject)=>{

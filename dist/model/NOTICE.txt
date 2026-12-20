@@ -1,0 +1,13 @@
+FrameCue uses a modified DINOv2 ViT-S/14 image feature extractor.
+Copyright (c) Meta Platforms, Inc. and affiliates.
+Licensed under the Apache License, Version 2.0. See LICENSE.txt.
+
+Original network and checkpoint
+https://github.com/facebookresearch/dinov2
+https://huggingface.co/facebook/dinov2-small/tree/ed25f3a31f01632728cabb09d1542f84ab7b0056
+
+FrameCue converted the published safetensors weights to mobile.bin. The
+projection matrices use 8-bit quantization per output channel and positional
+embeddings are resized for 140 x 140 input. The fixed CPU inference path uses
+an approximate GELU and combines the class token and pooled visual patches.
+Descriptors are used for on-device image retrieval, without face identification.

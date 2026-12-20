@@ -1,0 +1,18 @@
+{
+  "files": { "includes": ["dist/*.js", "!dist/sw.js", "server/*.mjs", "server/*.js", "tools/*.mjs", "tests/*.mjs"] },
+  "linter": {
+    "rules": {
+      "recommended": false,
+      "correctness": { "recommended": true },
+      "suspicious": {
+        "noAssignInExpressions": "error",
+        "noDuplicateCase": "error",
+        "noDuplicateObjectKeys": "error",
+        "noFallthroughSwitchClause": "error",
+        "noPrototypeBuiltins": "error",
+        "noDebugger": "error"
+      },
+      "security": { "recommended": true }
+    }
+  }
+}

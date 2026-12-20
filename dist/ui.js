@@ -1,4 +1,5 @@
 const paths={
+ refresh:'<path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/>',
  logo:'<path d="M3 10V4h6m6 0h6v6M3 14v6h6m6 0h6v-6"/><path d="M8 15l4-7 4 7Z"/>',
  scan:'<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M7 12h10"/>',
  gallery:'<rect x="7" y="5" width="14" height="15" rx="2"/><path d="M4 16V4a2 2 0 0 1 2-2h10M8 16l4-4 2 2 2.5-3 3.5 4"/><circle cx="12" cy="9" r="1"/>',

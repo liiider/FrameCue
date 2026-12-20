@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>现场匹配复核 · FrameCue</title>
+<style>
+:root{color-scheme:light;--ink:#123a42;--muted:#496261;--rule:#c9d7d0;--paper:#fbfbf3;--green:#a1dfce;--sun:#ffde4c}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;background:var(--paper);color:var(--ink)}
+main,header>div{width:min(1248px,93%);margin:auto}
+header{background:var(--green);border-bottom:1px solid var(--ink)}
+header>div{padding:24px 0 30px;display:grid;grid-template-columns:1fr 1fr;gap:12px 32px}
+.brand,.controls,.caption,.summary,.stats{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{grid-column:1/-1;font-size:14px;gap:10px}
+.brand b{font:bold italic 23px Arial,sans-serif;letter-spacing:-1px}
+.brand svg{padding:4px;background:var(--sun);width:32px;height:32px}
+.brand span{margin-left:auto;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(30px,4vw,50px);line-height:1.35;letter-spacing:-.04em}
+.intro{margin-top:6px;max-width:38em}
+.stats{align-self:end;display:grid;grid-template-columns:repeat(3,1fr);padding:10px 0 0}
+.stats div{border-left:1px solid #56998b;padding-left:16px;font-size:14px}
+.stats strong{display:block;font:bold clamp(22px,3vw,38px)/1.3 Arial,sans-serif;font-variant-numeric:tabular-nums}
+.controls{padding:20px 0 16px;gap:12px 20px}
+label{font-size:14px;font-weight:650;display:flex;align-items:center;gap:8px}
+select,button{background:var(--paper);color:var(--ink);border:1px solid #779c93;min-height:44px;border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+button{font-weight:650}
+:focus-visible{outline:3px solid #0b616d;outline-offset:3px}
+button:not(:disabled):hover,select:hover{background:#e5f6ee}
+button:disabled{opacity:.45;cursor:default}
+#status{margin-left:auto;font-size:14px;font-variant-numeric:tabular-nums}
+.summary{font-size:14px;font-weight:600;margin-bottom:12px;gap:6px 16px}
+.summary h2{font:700 17px/1.5 ui-monospace,monospace}
+.summary .expected{font-weight:400;color:var(--muted)}
+.summary .outcome{margin-left:auto}
+article{border-top:1px solid #90a9a3;padding:19px 0 21px}
+.photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+figure{margin:0;min-width:0}
+.frame{display:grid;place-items:center;aspect-ratio:4/3;background:#e9eee8;border-radius:7px;overflow:hidden}
+figure:first-child .frame{background:#163a40}
+.frame img{height:100%;width:100%;object-fit:contain;min-height:0;min-width:0}
+.caption{font-size:13px;margin:10px 0 4px;gap:8px;color:var(--muted)}
+.tag{font-weight:650;font-size:12px;padding:2px 8px;border-radius:4px;background:#e2e9e4;color:#355350}
+.original{color:#123a42;background:var(--sun)}
+.hit{color:#105338;background:#cfeedd}
+.miss{color:#893714;background:#fbe0cf}
+h3{font-size:17px;line-height:1.5;overflow-wrap:anywhere}
+.clue{font-size:14px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.credit{display:block;font-size:12px;line-height:1.6;overflow-wrap:anywhere;color:var(--muted);margin-top:8px}
+a{color:#315d60;text-underline-offset:2px}
+summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:8px 0}
+details{font-size:14px}
+.empty{grid-column:2/-1;display:grid;align-content:center;background:#eaf2eb;padding:24px;border-radius:7px;line-height:1.8;color:var(--muted)}
+.empty strong{font-size:19px;color:var(--ink)}
+nav{border-top:1px solid var(--rule);display:flex;justify-content:center;gap:18px;align-items:center;padding:24px 0 38px}
+footer{font-size:13px;color:var(--muted);padding:0 0 32px}
+[hidden]{display:none!important}
+@media(max-width:850px){
+ header>div{grid-template-columns:1fr;padding-top:16px}
+ .stats div{padding-left:10px}
+ .photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+ .summary .outcome,#status{margin-left:0}
+ h3{font-size:15px}
+ .controls{gap:10px 14px}
+}
+@media(max-width:530px){
+ body{font-size:15px}
+ main,header>div{width:91%}
+ .brand span{font-size:12px}
+ .stats{gap:4px}
+ .stats div{font-size:12px}
+ .controls{align-items:stretch;flex-direction:column}
+ label{justify-content:space-between}
+ select{width:73%;max-width:260px}
+ .summary{gap:5px 10px}
+ .expected{order:4;flex-basis:100%}
+ .empty{padding:12px}
+ nav{gap:8px}
+}
+</style>
+</head>
+<body>
+<header><div>
+<div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 8V4h-5M4 8V4h5M20 16v4h-5M4 16v4h5M8 15l4-7 4 7Z"/></svg><b>FrameCue</b><span id="version"></span></div>
+<div><h1>现场匹配复核</h1><p class="intro">每组先看现场原片，再按推荐顺序对照。主体相近时，展开拍法，看看能否借鉴照片里的站位和构图。</p></div>
+<div class="stats" id="stats"></div>
+</div></header>
+<main>
+<div class="controls" id="controls">
+<label>样本<select id="group"><option value="daily">日常照片</option><option value="acceptance">回归照片</option><option value="all">全部样本</option></select></label>
+<label>浏览器<select id="engine"><option value="chromium">Chromium</option><option value="webkit">WebKit</option></select></label>
+<label>结果<select id="filter"><option value="all">全部结果</option><option value="first">首选命中</option><option value="second">第二或第三张命中</option><option value="miss">前三未命中</option><option value="false">无关图被推荐</option><option value="reject">正确留空</option><option value="diff">浏览器排序不同</option></select></label>
+<span id="status" role="status"></span>
+</div>
+<section id="cases" aria-label="逐张对照"></section>
+<nav aria-label="结果分页"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></nav>
+<footer>统计基于当前样本组和浏览器。结果筛选只改变下方列表。首选与前三以有适用参考的照片为分母，正确留空以无关照片为分母。题材由事先标注的可接受集合判断，回归样本另接受指定的基础图编号。点摄影者与许可名称可打开原始出处和许可页面。</footer>
+</main>
+<script id="data" type="application/json"><!--DATA--></script>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const {photos,cases,revision,size}=JSON.parse(byId('data').textContent);
+const labels={first:'首选命中',second:'候补命中',miss:'前三未命中',false:'无关图被推荐',reject:'正确留空'};
+const perPage=8;
+let page=0;
+byId('version').textContent=size+' 张图库 · '+revision;
+function add(parent,type,text,cls){
+  const element=document.createElement(type);
+  if(cls)element.className=cls;
+  if(text)element.textContent=text;
+  parent.append(element);
+  return element;
+}
+function kind(row,engine){
+  const results=row[engine];
+  if(!row.labels.length)return results.length?'false':'reject';
+  if(results[0]?.hit)return 'first';
+  return results.some(hit=>hit.hit)?'second':'miss';
+}
+function addPhoto(parent,key,n,hit){
+  const ref=photos[key],box=add(parent,'figure');
+  const image=add(add(box,'div','','frame'),'img');
+  image.alt=ref.alt||ref.name||ref.title;
+  image.src=ref.src;
+  const text=add(box,'figcaption');
+  const line=add(text,'div','','caption');
+  add(line,'span',n?'推荐 '+n:'现场原片','tag'+(n?'':' original'));
+  if(n){
+    add(line,'span',ref.subject);
+    add(line,'span',hit?'符合':'未命中','tag '+(hit?'hit':'miss'));
+    add(text,'h3',ref.title);
+    add(text,'p',ref.clue,'clue');
+    const details=add(text,'details');
+    add(details,'summary','查看拍法');
+    add(details,'p',ref.cue);
+  }
+  const credit=add(text,'span','','credit');
+  for(const [name,url] of [[ref.author,ref.source],[ref.license,ref.licenseUrl]]){
+    if(credit.childNodes.length)credit.append(' · ');
+    const link=add(credit,'a',name);
+    link.href=url;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+  }
+}
+function draw(){
+  const group=byId('group').value,engine=byId('engine').value,filter=byId('filter').value;
+  const sample=cases.filter(x=>group==='all'||x.group===group);
+  const amount=key=>sample.filter(x=>kind(x,engine)===key).length;
+  const positive=sample.filter(x=>x.labels.length).length,negative=sample.length-positive;
+  const first=amount('first'),top=first+amount('second'),stats=byId('stats');
+  stats.replaceChildren();
+  for(const [label,value] of [['首选命中',first+'/'+positive],['前三命中',top+'/'+positive],['正确留空',amount('reject')+'/'+negative]]){
+    const metric=add(stats,'div');
+    add(metric,'strong',value);
+    metric.append(label);
+  }
+  const filtered=sample.filter(r=>{
+    if(filter==='all')return true;
+    if(filter==='diff')return r.chromium.map(h=>h.id).join()!==r.webkit.map(h=>h.id).join();
+    return kind(r,engine)===filter;
+  });
+  byId('status').textContent=filtered.length+' 组';
+  const list=byId('cases');
+  list.replaceChildren();
+  if(!filtered.length)add(list,'p','这组样本中没有符合筛选条件的结果。');
+  for(const row of filtered.slice(page*perPage,(page+1)*perPage)){
+    const item=add(list,'article');
+    const summary=add(item,'div','','summary');
+    add(summary,'h2',row.file);
+    add(summary,'span',row.labels.length?'预期题材　'+row.labels.join(' / '):'预期不推荐','expected');
+    const status=kind(row,engine);
+    add(summary,'span',labels[status],'outcome tag '+(['miss','false'].includes(status)?'miss':'hit'));
+    const strip=add(item,'div','','photos');
+    addPhoto(strip,row.file,0,false);
+    if(!row[engine].length){
+      const empty=add(strip,'div','','empty');
+      add(empty,'strong','没有给出参考图');
+      add(empty,'p',status==='reject'?'符合预期，用户仍可直接用建议构图。':'有可接受的题材，但没有达到推荐条件。');
+    }
+    row[engine].forEach(({id,hit},i)=>addPhoto(strip,id,i+1,hit));
+  }
+  const pages=Math.max(1,Math.ceil(filtered.length/perPage));
+  byId('prev').disabled=page===0;
+  byId('next').disabled=page+1>=pages;
+  byId('page').textContent=(page+1)+' / '+pages;
+}
+for(const id of ['group','engine','filter'])byId(id).onchange=()=>{page=0;draw();};
+function move(delta){page+=delta;draw();byId('controls').scrollIntoView();}
+byId('prev').onclick=()=>move(-1);
+byId('next').onclick=()=>move(1);
+draw();
+</script>
+</body>
+</html>

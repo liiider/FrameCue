@@ -1,11 +1,13 @@
-const cities = [
+/** @type {[string,string,number,number,string,string][]} */
+const locations = [
  ["成都","四川 · 中国",30.657,104.066,"Asia/Shanghai","chengdu"],["上海","上海 · 中国",31.230,121.474,"Asia/Shanghai","shanghai"],["北京","北京 · 中国",39.904,116.407,"Asia/Shanghai","beijing"],
  ["东京","日本",35.68,139.76,"Asia/Tokyo","tokyo"],["巴黎","法国",48.857,2.352,"Europe/Paris","paris"],["纽约","美国",40.713,-74.006,"America/New_York","new york"],
  ["杭州","浙江 · 中国",30.274,120.155,"Asia/Shanghai","hangzhou"],["广州","广东 · 中国",23.13,113.264,"Asia/Shanghai","guangzhou"],["重庆","重庆 · 中国",29.563,106.552,"Asia/Shanghai","chongqing"],
  ["香港","中国",22.319,114.169,"Asia/Hong_Kong","hong kong"],["新加坡","新加坡",1.352,103.82,"Asia/Singapore","singapore"],["成都九眼桥","四川 · 中国",30.638,104.097,"Asia/Shanghai","jiuyan bridge"],
  ["上海外滩","上海 · 中国",31.241,121.491,"Asia/Shanghai","the bund"],["北京景山","北京 · 中国",39.925,116.397,"Asia/Shanghai","jingshan"],["伦敦","英国",51.507,-0.128,"Europe/London","london"],
  ["京都","日本",35.012,135.768,"Asia/Tokyo","kyoto"],["悉尼","澳大利亚",-33.869,151.209,"Australia/Sydney","sydney"],["深圳","广东 · 中国",22.543,114.058,"Asia/Shanghai","shenzhen"],
-].map(([name,region,lat,lon,timezone,alias]) => ({name,region,lat,lon,timezone,alias}));
+];
+const cities=locations.map(([name,region,lat,lon,timezone,alias]) => ({name,region,lat,lon,timezone,alias}));
 const radians = Math.PI / 180, minute = 60000, dayMs = 86400000;
 const formats = new Map();
 function formatter(tz) {
@@ -188,7 +190,7 @@ function plot(canvas,day,win,tz){
 }
 export {boundary, sunDay, hourAt, chooseWindow, usableForecast, shootingSetup};
 
-export function mountPlanner(root,{onSavePlan,hasSavedPlan,onShoot,onPlace,initialPlace,reference,onShowRef}={}) {
+export function mountPlanner(root,{onSavePlan=null,hasSavedPlan=null,onShoot=null,onPlace=null,initialPlace=null,reference=null,onShowRef=null}={}) {
   let examplePlace=!validPlace(initialPlace);
   let place=examplePlace?cities[0]:{...initialPlace};
   let days=[], data=null, status="loading", selectedDay=0, selectedId=null, manual=false, visible=true, searchOpen=false;

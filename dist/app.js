@@ -7,9 +7,40 @@ import {looks,renderLook,decodePhoto} from './photo-look.js';
 import {settingsFor} from './field-tips.js';
 import {exportJPEG,jpegActionLabel} from './export-photo.js';
 import {decode,cover,jpeg} from './imaging.js';
+import {prepareOffline,startOffline} from './offline.js';
+import {mountGallery} from './gallery-view.js';
+import {galleryPhoto,galleryState,onlineReference,refreshPins,restoreGallery,startGallery,syncGallery,isAvailable} from './remote-gallery.js';
 
-const app=document.querySelector('#app'),tabs=document.querySelector('#tabs');
-let clean=()=>{},pageToken=0,filter='全部',albumFilter='photo';
+const app=document.getElementById('app'),tabs=document.getElementById('tabs');
+/** @template {HTMLElement} T
+ * @param {string} selector
+ * @param {new () => T} type */
+function control(selector,type){
+ const element=app.querySelector(selector);
+ if(!(element instanceof type))throw Error('页面控件未就绪');
+ return element;
+}
+// A failed thumbnail should leave an operable reference, never a broken icon.
+app.addEventListener('error',event=>{
+ const img=event.target;
+ if(!(img instanceof HTMLImageElement)||!img.matches('.field-library img,.scene-match img,.ref-detail:has(.detail-actions) .detail-photo'))return;
+ const detail=img.matches('.detail-photo');
+ const notice=document.createElement(detail?'button':'span');
+ notice.className='image-unavailable';
+ notice.textContent=detail?'参考照片未加载，点按重试':'图片未加载';
+ const follow=detail&&control('.detail-actions [data-go^="follow/"]',HTMLButtonElement);
+ if(follow)follow.disabled=true;
+ if(notice instanceof HTMLButtonElement){
+   notice.type='button';
+   notice.onclick=()=>{
+     notice.replaceWith(img);
+     img.onload=()=>{if(follow)follow.disabled=false;};
+     img.src=img.getAttribute('src');
+   };
+ }
+ img.replaceWith(notice);
+},true);
+let clean=()=>{},pageToken=0,afterImport=false,albumFilter='photo';
 let currentPhoto=null,urls=[],importing=false;
 const nav=[['home','scan','取景'],['refs','gallery','参考'],['timing','sun','时机'],['album','album','作品']];
 const scanMemory=new Map();
@@ -39,6 +70,7 @@ function restoreControl(key){
  return target?.getClientRects().length?target:null;
 }
 app.addEventListener('click',event=>{
+ if(!(event.target instanceof Element))return;
  const button=event.target.closest('button');
  if(!button||button.hasAttribute('data-back')||button.dataset.c==='back')return;
  const key=controlKey(button);
@@ -108,12 +140,13 @@ function navBar(page,contextual=false){
 function frameStyle(ratio){
  return Number.isFinite(ratio)&&ratio>0?' style="--image-ratio:'+ratio+';--photo-ratio:'+ratio+'"':'';
 }
-function referenceTile(r){
+function referenceTile(r,eager=false){
  const guides={leading:'引导线',thirds:'三分构图',center:'中心构图',frame:'框架构图',space:'留白构图'};
  const technique=r.id==='shore-light'?'低机位':r.id==='layers-in-ice'?'层次构图':guides[r.guide];
- const labels=[r.category,r.kind==='ref'?'':technique].filter(Boolean);
+ const labels=[r.subject||r.category,r.kind==='ref'?'':technique].filter(Boolean);
+ const media=r.remote?'data-remote="'+E(r.id)+'"':'src="'+E(r.src)+'"';
  return `<button type="button" class="reference-card" data-go="detail/${E(r.id)}">
-   <div class="reference-image"${frameStyle(r.ratio)}><img loading="lazy" src="${E(r.src)}" alt="${E(r.alt||r.title)}"></div>
+   <div class="reference-image"${frameStyle(r.ratio)}><img loading="${eager?'eager':'lazy'}" decoding="async" ${media} alt="${E(r.alt||r.title)}"></div>
    <div class="reference-meta">
      <small>${labels.map(E).join(' · ')}</small>
      <h3>${E(r.title)}</h3>
@@ -133,46 +166,38 @@ async function library(token){
      <input id="ref-upload" hidden type="file" accept="image/*">
      <p class="import-error" role="status" hidden></p>
      <div class="filter-row" role="group" aria-label="参考图类别"></div>
+     <div class="gallery-tools">
+       <p class="gallery-count" role="status"></p>
+       <select aria-label="按题材查看" data-subject hidden></select>
+       <button type="button" data-local-only hidden>离线可用</button>
+       <button type="button" data-sync aria-label="检查图库更新" disabled></button>
+     </div>
+     <p data-gallery-hint role="status" hidden></p>
      <div class="gallery-grid reference-library"></div>
+     <div class="gallery-pages" hidden></div>
    </div>
  </section>`;
- const upload=app.querySelector('#ref-upload');upload.onchange=async()=>{
-  const file=upload.files?.[0];if(!file||importing)return;importing=true;upload.value='';const errorLine=app.querySelector('.import-error');errorLine.hidden=true;notify('正在导入参考图…');
+ const upload=control('#ref-upload',HTMLInputElement),errorLine=control('.import-error',HTMLElement);
+ upload.onchange=async()=>{
+  const file=upload.files?.[0];if(!file||importing)return;importing=true;upload.value='';errorLine.hidden=true;notify('正在导入参考图…');
   try{const im=await decode(file),ratio=im.naturalWidth/im.naturalHeight,id=newId();
    await saveItem({id,kind:'ref',created:Date.now(),title:file.name.replace(/\.[^.]+$/,'')||'我的参考图',category:'我导入的',guide:'thirds',ratio,cue:'先对齐主要轮廓，再移动手机微调主体和边缘的位置。',image:await jpeg(cover(im,ratio,2000)),thumb:await jpeg(cover(im,ratio,520),.82)});
-   if(token===pageToken)route('detail/'+id);
+   if(token===pageToken){afterImport=true;route('detail/'+id);}
   }catch{if(token===pageToken){errorLine.textContent='未能导入图片。请重选 JPEG 或 PNG，或检查设备剩余空间。';errorLine.hidden=false;}}finally{importing=false;}
  };
- const imported=await listItems('ref').catch(()=>[]);if(token!==pageToken)return;
- const builtIns=[...references];
- const galleryOrder=['shore-light','street-portrait','sunset-pier','layers-in-ice','lake-pavilion','winter-forest'];
- const rank=id=>galleryOrder.includes(id)?galleryOrder.indexOf(id):galleryOrder.length;
- builtIns.sort((a,b)=>rank(a.id)-rank(b.id));
- const all=[...builtIns,...imported.filter(item=>item.kind==='ref').map(item=>({
-   ...item,category:'我导入的',src:blobUrl(item.thumb||item.image)
- }))];
- const categories=['全部',...new Set(all.map(r=>r.category))];
- if(!categories.includes(filter))filter='全部';
- const filterRow=app.querySelector('.filter-row');
- const grid=app.querySelector('.reference-library');
- filterRow.innerHTML=categories.map(category=>
-   '<button type="button" data-filter="'+E(category)+'">'+E(category)+'</button>'
- ).join('');
- function showCategory(category){
-   filter=category;
-   for(const button of filterRow.querySelectorAll('[data-filter]')){
-     button.setAttribute('aria-pressed',String(button.dataset.filter===category));
-   }
-   const selected=category==='全部'?all:all.filter(ref=>ref.category===category);
-   const columns=[[],[]];
-   selected.forEach((ref,index)=>columns[index%2].push(referenceTile(ref)));
-   grid.innerHTML=columns.map(cards=>'<div class="reference-column">'+cards.join('')+'</div>').join('');
+ let imported=[];
+ try{imported=await listItems('ref');}
+ catch{
+   if(token!==pageToken)return;
+   errorLine.textContent='暂时无法读取本机导入的照片，仍可浏览内置参考。';
+   errorLine.hidden=false;
  }
- filterRow.onclick=event=>{
-   const button=event.target.closest('[data-filter]');
-   if(button&&button.dataset.filter!==filter)showCategory(button.dataset.filter);
- };
- showCategory(filter);
+ if(token!==pageToken)return;
+ const personal=imported.filter(item=>item.kind==='ref'&&(item.thumb||item.image)).map(item=>({
+   ...item,category:'我导入的',src:blobUrl(item.thumb||item.image)
+ }));
+ clean=mountGallery(app,personal,referenceTile,afterImport);
+ afterImport=false;
 }
 async function findRef(id,token,scanId){
  if(!id)return null;
@@ -182,10 +207,32 @@ async function findRef(id,token,scanId){
    r=results.find(c=>'candidate-'+c.id===id);
    return r?{...r,id}:null;
  }
+ if(id.startsWith('wc-')){
+   app.innerHTML=subhead('构图参考',scanId?'scan/'+scanId:'refs')+'<p class="catalog-loading" role="status">正在打开参考图…</p>';
+   await restoreGallery();
+   if(!onlineReference(id)||!galleryState().online&&!isAvailable(onlineReference(id)))await syncGallery();
+   r=onlineReference(id);
+   if(!r||token!==pageToken)return null;
+   try{
+     const image=await galleryPhoto(r);
+     if(token!==pageToken)return null;
+     return {...r,src:blobUrl(image)};
+   }catch{
+     if(token===pageToken){
+       const slot=app.querySelector('.catalog-loading');
+       slot.innerHTML='这张参考图暂时无法下载。联网后可以重试。<button class="secondary" type="button" data-retry-image>重新加载</button>';
+       control('[data-retry-image]',HTMLButtonElement).onclick=async()=>{
+         await syncGallery();
+         if(token===pageToken)render(true);
+       };
+     }
+     return {...r,unavailable:true};
+   }
+ }
  if(!r){const x=await getItem(id).catch(()=>null);if(token!==pageToken)return null;if(x?.kind==='ref')r={...x,src:blobUrl(x.image)};}
  if(!r)return null;
  if(!Number.isFinite(r.ratio)){const im=await decode(r.src);r={...r,ratio:im.naturalWidth/im.naturalHeight};}
- return {...r,settings:settingsFor(r.id)||r.settings};
+ return {...r,settings:settingsFor(r.id)||('settings' in r?r.settings:undefined)};
 }
 function detail(r,scanId){
  const source=scanId?'/'+scanId:'';
@@ -194,6 +241,8 @@ function detail(r,scanId){
  '<div class="detail-actions">'+goButton('follow/'+r.id+source,'按这张跟拍','camera','primary wide')+goButton('timing/'+r.id+source,'选拍摄时间','clock','text-link')+'</div>'+
  (r.settings?'<details class="settings"><summary>现场拍法与曝光建议</summary><p>'+E(r.settings.lens)+'</p><p>'+E(r.settings.exposure)+'</p><p>'+E(r.settings.approach)+'</p></details>':'')+
  (r.author?'<p class="credit">摄影 · '+(r.source&&/^https?:\/\//i.test(r.source)?'<a target="_blank" rel="noopener" href="'+E(r.source)+'">'+E(r.author)+'</a>':E(r.author))+(r.license?' · '+(r.licenseUrl?'<a target="_blank" rel="noopener" href="'+E(r.licenseUrl)+'">'+E(r.license)+'</a>':E(r.license)):'')+(r.rightsSource?' · <a href="'+E(r.rightsSource)+'" target="_blank" rel="noopener">授权出处</a>':'')+'</p>':'')+
+ (r.originalTitle?'<p class="credit">Wikimedia Commons · '+E(r.originalTitle)+'</p>':'')+
+ (r.remote?'<p class="credit">'+(isAvailable(r)?'已下载，离线可用。':'本次已载入。')+' 列表缩略图按原比例缩小，沿用原作许可。</p>':'')+
  (r.kind==='ref'?deleteButton(r,'这张参考图'):'')+'</article>';
 }
 function planTime(plan,now){
@@ -226,7 +275,8 @@ async function album(token){
  if(!rows.length){dest.innerHTML='<div class="empty-state">'+icon(albumFilter==='photo'?'album':'sun',42)+'<h2>'+(albumFilter==='photo'?'还没有成片':'还没有拍摄计划')+'</h2><p>'+(albumFilter==='photo'?'从「取景」或「参考」拍好第一张，保存后就能在这里找到。':'在「时机」选择地点和时段，保存后可以从这里继续拍。')+'</p></div>';return;}
  if(albumFilter==='plan'){
    const ownedRefs=await itemIds('ref');if(token!==pageToken)return;
-   const available=new Set([...references.map(r=>r.id),...ownedRefs]);
+   await restoreGallery();if(token!==pageToken)return;
+   const available=new Set([...references.map(r=>r.id),...galleryState().rows.map(r=>r.id),...ownedRefs]);
    const now=Date.now(),dated=rows.map(plan=>({plan,when:planTime(plan,now)}));
    const next=dated.filter(x=>!x.when.past).sort((a,b)=>a.when.start-b.when.start);
    const past=dated.filter(x=>x.when.past).sort((a,b)=>b.when.start-a.when.start);
@@ -260,10 +310,10 @@ async function chooseLook(id){
  const session=currentPhoto,look=looks.find(l=>l.id===id);
  if(!session||!look||session.working)return;
  const generation=++session.revision;
- const image=app.querySelector('.detail-photo'),status=app.querySelector('[data-look-status]'),recipe=app.querySelector('[data-recipe]');
- const save=app.querySelector('[data-action="save-look"]'),share=app.querySelector('[data-action="export"]');
+ const image=control('.detail-photo',HTMLImageElement),status=app.querySelector('[data-look-status]'),recipe=control('[data-recipe]',HTMLDetailsElement);
+ const save=control('[data-action="save-look"]',HTMLButtonElement),share=control('[data-action="export"]',HTMLButtonElement);
  app.querySelector('[data-export-status]').textContent='';
- app.querySelectorAll('[data-look]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.look===id)));
+ app.querySelectorAll('[data-look]').forEach(b=>b.setAttribute('aria-pressed',String(b.getAttribute('data-look')===id)));
  session.look=look;session.graded=null;save.hidden=true;save.disabled=true;share.disabled=true;recipe.hidden=true;
  try{
    if(id==='original'){image.src=session.original;status.textContent='';}
@@ -321,20 +371,23 @@ async function deleteSelected(button){
  const token=pageToken,page=location.hash.split('/')[0];button.disabled=true;
  try{
   await removeItem(button.dataset.remove);
+  if(albumFilter==='plan')void refreshPins();
   if(pageToken!==token)return;
   notify('已从本机删除');
   if(page==='#detail')route('refs');else if(page==='#photo')route('album');else render();
  }catch{button.disabled=false;notify('删除失败，请重试');}
 }
 function help(){
- const secure=window.isSecureContext,standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const secure=window.isSecureContext,standalone=window.matchMedia('(display-mode: standalone)').matches||('standalone' in navigator&&navigator.standalone===true);
  app.innerHTML=subhead('使用说明','album')+'<section class="help-page"><h2>作品保存在哪里？</h2><p>照片在设备上处理。成片、参考图和拍摄计划保存在当前浏览器。清除网站数据会一并移除这些内容。</p>'+
  '<h2>怎么存进系统相册？</h2><p>打开「作品」中的照片。如果按钮显示「分享或存储照片」，可从系统分享菜单存储图像。如果显示「下载 JPEG」，请到浏览器的下载列表中打开文件。</p>'+
  '<h2>在 iPhone 上使用</h2><p>'+(standalone?'当前已从主屏幕打开。':secure?'在 Safari 分享菜单选择「添加到主屏幕」，下次可以直接从图标打开。':'当前局域网地址可使用系统相机和相册。通过可信 HTTPS 地址打开后，还可在网页内实时取景。')+
- '</p><h2>离线使用</h2><p data-cache-status>正在检查本机缓存…</p><p>离线时可按拍摄地估算晨昏时段。更新天气和搜索新地点需要联网。</p></section>';
+ '</p><h2>相近参考从哪里来？</h2><p>设备会比较原场景、取景范围和图库照片，包含你导入的参考。仅在本机计算，匹配不代表拍摄地点相同。</p>'+
+ '<h2>图库如何更新？</h2><p>打开应用、回到前台或恢复网络时会检查图库。浏览时先载入缩略图，点开详情或匹配到照片时才下载大图。断网会自动切到基础图库、已下载的大图和你的参考。图库里的刷新按钮可立即检查更新。</p>'+
+ '<p>扩展图片缓存约 150 MB，优先保留拍摄计划中的参考。设备空间不足时，浏览器可能回收离线内容。重要作品请另存。</p>'+
+ '<h2>离线使用</h2><p data-cache-status role="status">正在检查本机缓存…</p><p>离线时可按拍摄地估算晨昏时段。更新天气和搜索新地点需要联网。</p></section>';
  const status=app.querySelector('[data-cache-status]');
- if(!secure||!('caches' in window)){status.textContent='离线启动需要通过可信 HTTPS 地址在线打开并缓存一次。';return;}
- caches.keys().then(keys=>{status.textContent=keys.some(k=>k.startsWith('framecue-shell-'))&&navigator.serviceWorker?.controller?'离线资源已就绪，可取景、查看参考图和保存成片。':'请先保持联网，等待资源缓存完成后再次打开。';}).catch(()=>{status.textContent='浏览器暂时无法读取离线缓存。';});
+ prepareOffline(status);
 }
 async function render(restore=false,selected=null){
  const previous=shownPath,selectedKey=controlKey(selected);
@@ -364,7 +417,7 @@ async function render(restore=false,selected=null){
   else if(page==='album')await album(token);
   else if(page==='timing'){let place;try{place=JSON.parse(localStorage.getItem('framecue-last-place'));}catch{}
    const ref=id?await findRef(id,token,origin):null;
-   if(token!==pageToken)return;
+   if(token!==pageToken||ref&&'unavailable' in ref)return;
    const refPath=ref?ref.id+(origin?'/'+origin:''):'';
    if(ref)navBar('timing',true);
    clean=mountPlanner(app,{
@@ -374,13 +427,22 @@ async function render(restore=false,selected=null){
      onShoot:fieldAdvice=>route(ref?'follow/'+refPath:'scan',false,{fieldAdvice}),
      hasSavedPlan:(place,startAt)=>hasItem(planKey(place,startAt,ref?.id)),
      onSavePlan:async p=>{
-       await saveItem({...p,kind:'plan',created:Date.now(),id:planKey(p.place,p.startAt,ref?.id),refId:ref?.id,refTitle:ref?.title,scanOrigin:origin});
+       const refHash=ref&&'hash' in ref?ref.hash:undefined;
+       await saveItem({...p,kind:'plan',created:Date.now(),id:planKey(p.place,p.startAt,ref?.id),refId:ref?.id,refHash,refTitle:ref?.title,scanOrigin:origin});
+       if(refHash)await refreshPins();
        if(token===pageToken&&ref){albumFilter='plan';route('album');}
        notify('已保存到作品中的拍摄计划');
      }
    });
   }else if(page==='home'||page==='scan'||page==='follow'){
    const ref=page==='follow'?await findRef(id,token,origin):null;
+   if(token!==pageToken||ref&&'unavailable' in ref)return;
+   const matchChoice=history.state?.matchChoice;
+   let matchedSource;
+   if(ref&&origin&&matchChoice&&!('cropBox' in ref)){
+     const rows=await scanResults(origin);
+     matchedSource=rows.find(c=>String(c.id)===matchChoice)?.sourceImage;
+   }
    const restored=page==='scan'?await scanResults(id):[];
    if(token!==pageToken)return;
    if(page==='follow'&&!ref){notify('这张参考图已无法读取，请重新选取');route(origin?'scan/'+origin:'refs');return;}
@@ -388,7 +450,7 @@ async function render(restore=false,selected=null){
    const fieldAdvice=history.state?.fieldAdvice;
    clean=mountCamera(app,{
      onReview:openReviewHistory,
-     reference:ref,initialResults:restored,fieldAdvice,
+     reference:matchedSource?{...ref,sourceImage:matchedSource}:ref,initialResults:restored,fieldAdvice,
      landing:page==='home'?references.find(ref=>ref.id==='layers-in-ice'):null,
      onStart:()=>{
        positions.set('home',window.scrollY);
@@ -403,13 +465,13 @@ async function render(restore=false,selected=null){
        else goBackTo(page!=='follow'?'home':id.startsWith('candidate-')?'scan/'+origin:'detail/'+id+(origin?'/'+origin:''));
      },
      onPick:c=>route('follow/candidate-'+c.id+'/'+scanId,false,{fieldAdvice}),
-     onExplore:r=>route('detail/'+r.id+'/'+scanId),
+     onExplore:(r,matchChoice)=>route('detail/'+r.id+'/'+scanId,false,{matchChoice}),
      onAlbum:id=>{albumFilter='photo';route('photo/'+id);}
    });
-  }else if(page==='detail'){const r=await findRef(id,token,origin);if(token!==pageToken)return;if(r)detail(r,origin);else route('refs');}
+  }else if(page==='detail'){const r=await findRef(id,token,origin);if(token!==pageToken||r&&'unavailable' in r)return;if(r)detail(r,origin);else{route('refs',true);notify('这张参考图已无法读取，请重新选取');}}
   else if(page==='photo'){const x=await getItem(id);if(token!==pageToken)return;if(x?.kind==='photo')showPhoto(x);else route('album');}
   else route('home',true);
- }catch(e){if(token===pageToken)app.innerHTML='<div class="empty-state"><h2>暂时无法打开</h2><p>'+E(e.message)+'</p>'+goButton('home','回到取景','scan')+'</div>';}
+ }catch{if(token===pageToken)app.innerHTML='<div class="empty-state"><h2>暂时无法打开</h2><p>请检查本机存储空间，或重新打开页面。</p>'+goButton('home','回到取景','scan')+'</div>';}
  if(token!==pageToken)return;
  if(previous&&changed)app.dataset.enter=restore?'back':'forward';
  if(scroll)window.scrollTo(0,scroll);
@@ -422,7 +484,9 @@ async function render(restore=false,selected=null){
  }
  target?.focus({preventScroll:true});
 }
-app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+app.addEventListener('click',e=>{
+ if(!(e.target instanceof Element))return;
+ const b=e.target.closest('button');if(!b)return;
  if(b.dataset.look){chooseLook(b.dataset.look);return;}
  if(b.dataset.action==='save-look'){saveLook();return;}
  if(b.dataset.remove){deleteSelected(b);return;}
@@ -430,21 +494,24 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
    if(b.hasAttribute('data-back'))goBackTo(b.dataset.go);
    else{
      const plan=b.closest('[data-field-title]');
-     const fieldAdvice=plan?{title:plan.dataset.fieldTitle,hint:plan.dataset.fieldHint}:undefined;
-     route(b.dataset.go,false,fieldAdvice?{fieldAdvice}:{});
+     const fieldAdvice=plan instanceof HTMLElement?{title:plan.dataset.fieldTitle,hint:plan.dataset.fieldHint}:undefined;
+     const matchChoice=b.dataset.go.startsWith('follow/')?history.state?.matchChoice:undefined;
+     route(b.dataset.go,false,{fieldAdvice,matchChoice});
    }
    return;
  }
  if(b.dataset.kind){albumFilter=b.dataset.kind;render(false,b);return;}
- if(b.dataset.action==='addref')app.querySelector('#ref-upload')?.click();
+ if(b.dataset.action==='addref')control('#ref-upload',HTMLInputElement).click();
  if(b.dataset.action==='export')exportPhoto();
 });
 tabs.addEventListener('click',event=>{
+ if(!(event.target instanceof Element))return;
  const a=event.target.closest('a[href^="#"]');
- if(!a||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ if(!(a instanceof HTMLAnchorElement)||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  event.preventDefault();route(a.hash.slice(1));
 });
 window.addEventListener('hashchange',()=>render(true));
+startGallery();
 render();
 if(expiredReviewHash)notify('预览未保存，请重新取景');
-if(window.isSecureContext&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+startOffline();

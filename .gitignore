@@ -1,4 +1,21 @@
 .openai/
+/.codex/
+/.work/
+/gallery/incoming/
+# Keep local photo collections, test photographs and generated artifacts out of Git.
+/gallery/review/
+/dist/catalog/
+/dist/media/*.jpg
+/dist/gallery.js
+/dist/scene-index.json
+/dist/sw.js
+/tests/reference-scenes/
+/docs/gallery-*.png
+/docs/match-*.png
+/docs/reference-*.png
+/docs/retrieval-*
+/docs/gallery-0.4.md
+/docs/field-validation.md
 .env
 .env.*
 *.log

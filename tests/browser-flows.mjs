@@ -2,7 +2,8 @@
 // an installed Playwright package if it isn't in the project's module search path.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFile, mkdtemp, unlink, rmdir } from 'node:fs/promises';
+import { readFile, mkdtemp } from 'node:fs/promises';
+import {references} from '../dist/references.js';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -18,6 +19,11 @@ const weather = [];
 async function files(route) {
   const u=new URL(route.request().url());
   if(u.origin!==origin)return route.abort();
+  if(u.pathname==='/device-check'){
+    if(route.request().method()==='POST')return route.fulfill({status:204});
+    const body=await readFile(new URL('../server/device-check.html',import.meta.url));
+    return route.fulfill({body,contentType:'text/html; charset=utf-8'});
+  }
   if(u.pathname.startsWith('/api/')) {
     weather.push(u.pathname);
     return route.fulfill({status:503,contentType:'application/json',body:'{}'});
@@ -67,6 +73,18 @@ await ctx.addInitScript(()=>{
 });
 try {
   console.log('Testing',engine,browser.version(),'with bundled assets and unavailable weather');
+  const probe=await ctx.newPage();
+  await probe.goto(origin+'/device-check');
+  const posted=probe.waitForRequest(r=>r.method()==='POST'&&r.url()===origin+'/device-check',{timeout:35000});
+  await probe.locator('#run').click();
+  const report=(await posted).postDataJSON();
+  assert.deepEqual(Object.keys(report).sort(),['checks','iPhone','source','viewport']);
+  assert.equal(report.source,'sample');
+  for(const key of ['home','reference','matching','scan','tone','storage','secure']){
+    assert.equal(report.checks[key],true,'Device check failed: '+key);
+  }
+  await probe.close();
+  console.log('PASS device self-check with on-device retrieval and no photo in the report');
   let p=await ctx.newPage();
   await p.goto(origin);
   await decoded(p,'.hero-photo');
@@ -84,9 +102,9 @@ try {
   assert.equal(await p.locator('[data-choice]').count(),2,'duplicate views should collapse');
   await noOverflow(p,'Scan results');
   const scanUrl=p.url();
-  await p.locator('.related summary').click();
+  await p.locator('.scene-matches[aria-busy=true]').first().waitFor({state:'hidden',timeout:20000});
   const relatedIds=await p.locator('[data-match]').evaluateAll(links=>links.map(el=>el.dataset.match));
-  assert.equal(new Set(relatedIds).size,relatedIds.length);
+  assert.ok(relatedIds.includes('sunset-pier')&&relatedIds.includes('winter-forest'),JSON.stringify(relatedIds));
   await p.locator('[data-match]').first().click();
   await decoded(p,'.detail-photo');
   await p.locator('[data-go^="scan/"]').click();
@@ -205,6 +223,7 @@ try {
   const customUrl=p.url();
   await decoded(p,'.detail-photo');
   await p.locator('[data-back]').click();
+  await p.locator('[data-filter="我导入的"][aria-pressed=true]').waitFor();
   await p.locator('[data-filter="我导入的"]').click();
   assert.equal(await p.locator('.reference-library .reference-card').count(),1,'imported references can be found independently');
   await p.locator('.reference-library .reference-card').click();
@@ -297,8 +316,11 @@ try {
       await p.locator('#image-pick').setInputFiles(video);
       await p.locator('[data-choice]').first().waitFor();
       assert.ok(await p.locator('[data-choice]').count()>=2,'video must produce different views');
+      await p.locator('.scene-matches[aria-busy=true]').first().waitFor({state:'hidden',timeout:20000});
+      const videoHits=await p.locator('[data-match]').evaluateAll(nodes=>nodes.map(n=>n.dataset.match));
+      assert.ok(videoHits.includes('sunset-pier')&&videoHits.includes('winter-forest'),JSON.stringify(videoHits));
       console.log('PASS imported a real multi-scene video, decoded and sampled multiple views');
-    }finally{await rec.close();if(clipPath){await unlink(clipPath);await rmdir(clipDir);}}
+    }finally{await rec.close();}
     // Exercise real HTMLVideoElement/MediaStreamTrack/Canvas capture without
     // requesting a physical camera or writing to a user's photo library.
     const live=await browser.newContext({...options,serviceWorkers:'block'});
@@ -326,6 +348,7 @@ try {
       await livePage.locator('[data-c="finish"]').click();
       await livePage.locator('[data-choice]').first().waitFor();
       assert.ok(await livePage.evaluate(()=>qaStreams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))),'scan release');
+      await livePage.locator('[data-match="sunset-pier"]').first().waitFor();
       await livePage.locator('[data-choice]').first().click();
       await livePage.locator('.ref-caption').waitFor();
       await livePage.locator('[data-c="open"]').click();
@@ -375,9 +398,15 @@ Cache.prototype.addAll=async function(requests){
       },urls);
       await online.evaluate(()=>navigator.serviceWorker.register('/sw.js'));
       await online.waitForFunction(()=>!!navigator.serviceWorker.controller);
+      const prepared=await online.evaluate(()=>new Promise(resolve=>{
+        const channel=new MessageChannel();
+        channel.port1.onmessage=e=>resolve(e.data);
+        navigator.serviceWorker.controller.postMessage('prepare-offline',[channel.port2]);
+      }));
+      assert.equal(prepared.ready,true);
       const cached=await online.evaluate(async()=>{
         const names=await caches.keys(),keys=[];
-        for(const name of names.filter(x=>x.startsWith('framecue-shell-'))){
+          for(const name of names.filter(x=>/^framecue-(shell|gallery|model)-/.test(x))){
           for(const req of await (await caches.open(name)).keys())keys.push(new URL(req.url).pathname);
         }
         await caches.delete('framecue-test-transport');
@@ -401,14 +430,14 @@ Cache.prototype.addAll=async function(requests){
       await offline.locator('a[href="#refs"]').click();
       const photos=offline.locator('.reference-image img');
       await photos.first().waitFor();
-      assert.equal(await photos.count(),6);
+      assert.equal(await photos.count(),references.length);
       for(const photo of await photos.all()){
         await photo.scrollIntoViewIfNeeded();
         await photo.evaluate(image=>image.decode());
       }
       await offline.locator('a[href="#timing"]').click();
       await offline.locator('[data-window]').first().waitFor();
-      console.log('PASS WebKit cold reopen, offline cover, six reference photos and planner');
+      console.log('PASS WebKit cold reopen, offline cover, all reference photos and planner');
     }finally{await swContext.close();}
   }
   const {verifyReviewHistory}=await import('./review-history.mjs');

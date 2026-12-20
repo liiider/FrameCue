@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const key = randomUUID();
 const reportFile = fileURLToPath(new URL('../device-check-result.json', import.meta.url));
-const checks = ['home','reference','scan','tone','storage','secure','camera','share'];
+const checks = ['home','reference','matching','scan','tone','storage','secure','camera','share'];
 export async function deviceCheck(req, res) {
   res.setHeader('Cache-Control','no-store');
   if (req.method === 'GET') {

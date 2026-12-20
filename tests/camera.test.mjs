@@ -108,7 +108,7 @@ test('denied media permissions provide both system capture and retry',async t=>{
   assert.match(s.body.innerHTML,/data-c="pick"/);
 });
 test('a permission grant that arrives after leaving stops all tracks immediately',async t=>{
-  let grant;const s=scene(t,()=>new Promise(r=>grant=r));
+  let grant;const s=scene(t,()=>new Promise(r=>{grant=r;}));
   s.click('open');assert.match(s.body.innerHTML,/正在打开相机/);
   s.close();const late=media();grant(late);await tick();
   assert.equal(late.track.stopped,1);
@@ -125,7 +125,7 @@ test('backgrounding a pending request lets the foreground request win',async t=>
 });
 test('returning from follow restores the same six-or-fewer scan suggestions',t=>{
   const c={id:7,order:7,score:12,title:'仍在的视角',src:'data:image/jpeg;base64,AA',ratio:1,cue:'保留构图'};
-  let chosen,latest;const s=scene(t,()=>Promise.reject(),{initialResults:[c],onPick:data=>chosen=data,onResults:data=>latest=data});
+  let chosen,latest;const s=scene(t,()=>Promise.reject(),{initialResults:[c],onPick:data=>{chosen=data;},onResults:data=>{latest=data;}});
   assert.match(s.body.innerHTML,/仍在的视角/);
   s.click(undefined,{choice:'7'});assert.equal(chosen,c);
   assert.equal(latest,undefined,'opening an existing suggestion preserves saved results');
