@@ -1,5 +1,7 @@
 # 取个景 FrameCue
 
+作者 [liiider](https://github.com/liiider) · [原始仓库](https://github.com/liiider/FrameCue) · [MIT](LICENSE)
+
 FrameCue 是一款手机摄影构图助手。站在街口不知道往哪拍时，可以用手机环拍一圈，从几个候选画面里挑一个角度。手里已经有照片时，也可以在原片上比较裁切效果，选好再保存。它以网页应用（PWA）运行，iPhone 用 Safari 即可打开。
 
 ![FrameCue 的取景首页、参考图库和跟拍界面](docs/preview.png)
@@ -61,3 +63,7 @@ npm start
 `npm start` 以 Node 服务提供网页和同源天气接口 `/api/`。可以在服务前配置 HTTPS 反向代理，也可以通过 `FRAMECUE_TLS_KEY` 和 `FRAMECUE_TLS_CERT` 指定受信任的证书及私钥来启用 HTTPS。
 
 也可运行 `npm run build`，将生成的 `dist/server/index.js` 部署为兼容的 Worker ES 模块，让它在同一域名处理首页、静态资源和 `/api/`。构建同时更新用于离线缓存的 `dist/sw.js`。
+
+## 代码许可
+
+取个景的原创代码采用 [MIT 许可证](LICENSE)。授权范围不含独立文档、品牌标识、预览图和 `dist/media/` 中的照片及图标。六张参考照片的作者、来源和各自许可见[图库授权记录](dist/references.js)。第三方服务和依赖遵循各自的条款。
